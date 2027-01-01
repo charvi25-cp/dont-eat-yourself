@@ -1,216 +1,163 @@
-
-// DON'T EAT YOURSELF
-// Updated beginner-friendly game.js
-
-"use strict";
-
-// 1. Connect JavaScript to HTML
-const canvas = document.getElementById("gameCanvas");
-const scoreText = document.getElementById("score");
-const timerText = document.getElementById("timer");
-const message = document.getElementById("gameMessage");
-const startButton = document.getElementById("startButton");
-const restartButton = document.getElementById("restartButton");
-const captureButton = document.getElementById("captureButton");
-const video = document.getElementById("camera");
-
-if (!canvas) {
-    throw new Error('Could not find canvas with id="gameCanvas".');
-}
-
-const ctx = canvas.getContext("2d");
-
-// 2. Game settings
-const grid = 20;
-const stepTime = 150;
-const growEvery = 2500;
-const preyMovesEvery = 3000;
-
-// 3. Game variables
-let snake = [];
-let dx = grid;
-let dy = 0;
-let score = 0;
-let elapsedSeconds = 0;
-
-let gameStarted = false;
 let gameOver = false;
 let growNext = false;
 
-let gameLoop = null;
-let growthLoop = null;
-let preyLoop = null;
-let timerLoop = null;
+const video = document.getElementById("camera");
 
-let prey = { x: 300, y: 200 };
+const captureButton = document.getElementById("captureButton");
+
 let preyActive = false;
+
+let prey = {
+    x: 0,
+    y: 0
+};
 
 const preyImage = new Image();
 
-const snakeHeadImage = new Image();
-snakeHeadImage.src = "snake_face.png";
-
-// 4. Reset game
-function resetGame() {
-    snake = [
-        { x: 100, y: 100 },
-        { x: 80, y: 100 },
-        { x: 60, y: 100 }
-    ];
-
-    dx = grid;
-    dy = 0;
-
-    score = 0;
-    elapsedSeconds = 0;
-
-    gameStarted = false;
-    gameOver = false;
-    growNext = false;
-    preyActive = false;
-
-    prey = { x: 300, y: 200 };
-
-    stopLoops();
-
-    scoreText.textContent = "0";
-    timerText.textContent = "00:00";
-    message.textContent = "Press Start Game to begin.";
-
-    if (captureButton) {
-        captureButton.disabled = true;
-    }
-
-    drawScene();
-}
-
-// 5. Stop all timers
-function stopLoops() {
-    clearInterval(gameLoop);
-    clearInterval(growthLoop);
-    clearInterval(preyLoop);
-    clearInterval(timerLoop);
-
-    gameLoop = null;
-    growthLoop = null;
-    preyLoop = null;
-    timerLoop = null;
-}
-
-// 6. Start camera
+// Ask permission to use webcam
 async function startCamera() {
-
-    if (!video || !captureButton) {
-        message.textContent =
-            "Check camera and capture button IDs in HTML.";
-        return;
-    }
-
-    if (!navigator.mediaDevices ||
-        !navigator.mediaDevices.getUserMedia) {
-
-        message.textContent =
-            "Camera needs HTTPS or localhost. Use GitHub Pages or Live Server.";
-
-        return;
-    }
-
-    if (video.srcObject) {
-        captureButton.disabled = false;
-        return;
-    }
-
     try {
-        const stream =
-            await navigator.mediaDevices.getUserMedia({
-                video: true,
-                audio: false
-            });
+        const stream = await navigator.mediaDevices.getUserMedia({
+            video: true
+        });
 
         video.srcObject = stream;
-        await video.play();
 
         captureButton.disabled = false;
-        message.textContent =
-            "Camera ready! Capture your photo.";
 
     } catch (error) {
-        console.error("Camera error:", error);
-
-        message.textContent =
-            "Camera error: " + error.name +
-            ". Check browser permission and close other camera apps.";
+        alert("Camera error: " + error.message);
+        console.log(error);
     }
 }
 
-// 7. Start game
-function startGame() {
+startCamera();
+// Load our snake's face
 
-    if (gameStarted) return;
+}
 
-    if (gameOver) {
-        resetGame();
+const snakeHeadImage = new Image();
+
+snakeHeadImage.src = "snake_face.png";
+
+//HERE
+
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+captureButton.addEventListener("click", function() {
+
+    const photoCanvas = document.createElement("canvas");
+
+    photoCanvas.width = video.videoWidth;
+    photoCanvas.height = video.videoHeight;
+
+    const photoCtx = photoCanvas.getContext("2d");
+
+    photoCtx.drawImage(video, 0, 0);
+
+    preyImage.src = photoCanvas.toDataURL("image/png");
+
+    preyActive = true;
+
+    movePrey();
+
+});
+
+
+function movePrey() {
+
+    let newX;
+    let newY;
+
+    do {
+
+        newX = Math.floor(Math.random() * 25) * 20;
+        newY = Math.floor(Math.random() * 20) * 20;
+
+    } while (snake.some(segment =>
+        segment.x === newX && segment.y === newY
+    ));
+
+    prey.x = newX;
+    prey.y = newY;
+
+}
+
+function drawPrey() {
+
+    if (preyActive && preyImage.complete) {
+
+        ctx.save();
+
+        ctx.beginPath();
+
+        ctx.arc(
+            prey.x + 10,
+            prey.y + 10,
+            10,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.clip();
+
+        ctx.drawImage(
+            preyImage,
+            prey.x,
+            prey.y,
+            20,
+            20
+        );
+
+        ctx.restore();
     }
+}
+// Snake's starting position
+let snake = [
+    { x: 100, y: 100 },
+    { x: 80, y: 100 },
+    { x: 60, y: 100 }
+];
 
-    gameStarted = true;
-    gameOver = false;
+// Snake's movement direction
+let dx = 20;
+let dy = 0;
 
-    message.textContent =
-        "Survive as long as you can!";
+// Draw the snake
+function drawSnake() {
 
-    // Camera starts after clicking Start
-    startCamera();
+    snake.forEach((segment, index) => {
 
-    // Main game loop
-    gameLoop = setInterval(drawGame, stepTime);
+        if (index === 0) {
 
-    // Snake grows every 2.5 seconds
-    growthLoop = setInterval(function () {
+            // Draw snake's face
+            ctx.drawImage(
+                snakeHeadImage,
+                segment.x - 5,
+                segment.y - 5,
+                30,
+                30
+            );
 
-        if (gameStarted && !gameOver) {
-            growNext = true;
+        } else {
+
+            // Draw snake's body
+            ctx.fillStyle = "#55BB55";
+
+            ctx.fillRect(
+                segment.x,
+                segment.y,
+                18,
+                18
+            );
         }
 
-    }, growEvery);
-
-    // Photo moves every 3 seconds
-    preyLoop = setInterval(function () {
-
-        if (gameStarted && !gameOver && preyActive) {
-            movePrey();
-        }
-
-    }, preyMovesEvery);
-
-    // Timer and score increase every second
-    timerLoop = setInterval(function () {
-
-        if (!gameStarted || gameOver) return;
-
-        elapsedSeconds++;
-
-        score = elapsedSeconds;
-
-        timerText.textContent =
-            formatTime(elapsedSeconds);
-
-        scoreText.textContent = score;
-
-    }, 1000);
+    });
 }
+drawPrey();
 
-// 8. Format timer
-function formatTime(totalSeconds) {
-
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-
-    return String(minutes).padStart(2, "0") +
-        ":" +
-        String(seconds).padStart(2, "0");
-}
-
-// 9. Move snake
 function moveSnake() {
 
     const head = {
@@ -218,7 +165,7 @@ function moveSnake() {
         y: snake[0].y + dy
     };
 
-    // Wall collision
+    // Check wall collision
     if (
         head.x < 0 ||
         head.y < 0 ||
@@ -229,20 +176,19 @@ function moveSnake() {
         return;
     }
 
-    // Photo collision
-    if (
-        preyActive &&
-        head.x === prey.x &&
-        head.y === prey.y
-    ) {
-        endGame();
-        return;
-    }
+    // Check if snake touches the player's photo
+if (
+    preyActive &&
+    head.x === prey.x &&
+    head.y === prey.y
+) {
+    endGame();
+    return;
+}
 
-    // Self collision
+    // Check collision with own body
     if (snake.some(segment =>
-        segment.x === head.x &&
-        segment.y === head.y
+        segment.x === head.x && segment.y === head.y
     )) {
         endGame();
         return;
@@ -250,168 +196,52 @@ function moveSnake() {
 
     snake.unshift(head);
 
-    if (growNext) {
-        growNext = false;
-    } else {
-        snake.pop();
-    }
+// Remove the last block only if growth isn't pending
+if (growNext) {
+    growNext = false;
+} else {
+    snake.pop();
+}
 }
 
-// 10. Draw snake
-function drawSnake() {
 
-    snake.forEach(function (segment, index) {
-
-        if (
-            index === 0 &&
-            snakeHeadImage.complete &&
-            snakeHeadImage.naturalWidth > 0
-        ) {
-
-            ctx.drawImage(
-                snakeHeadImage,
-                segment.x,
-                segment.y,
-                grid,
-                grid
-            );
-
-        } else {
-
-            ctx.fillStyle =
-                index === 0 ? "#b7ef55" : "#65c94a";
-
-            ctx.fillRect(
-                segment.x,
-                segment.y,
-                grid - 2,
-                grid - 2
-            );
-        }
-    });
-}
-
-// 11. Draw captured photo
-function drawPrey() {
-
-    if (
-        !preyActive ||
-        !preyImage.complete ||
-        !preyImage.naturalWidth
-    ) {
-        return;
-    }
-
-    ctx.save();
-
-    ctx.beginPath();
-
-    ctx.arc(
-        prey.x + grid / 2,
-        prey.y + grid / 2,
-        grid / 2,
-        0,
-        Math.PI * 2
-    );
-
-    ctx.clip();
-
-    ctx.drawImage(
-        preyImage,
-        prey.x,
-        prey.y,
-        grid,
-        grid
-    );
-
-    ctx.restore();
-}
-
-// 12. Move photo to random position
-function movePrey() {
-
-    const columns = Math.floor(canvas.width / grid);
-    const rows = Math.floor(canvas.height / grid);
-
-    let candidate;
-    let attempts = 0;
-
-    do {
-
-        candidate = {
-            x: Math.floor(Math.random() * columns) * grid,
-            y: Math.floor(Math.random() * rows) * grid
-        };
-
-        attempts++;
-
-    } while (
-        snake.some(segment =>
-            segment.x === candidate.x &&
-            segment.y === candidate.y
-        ) && attempts < 100
-    );
-
-    prey = candidate;
-}
-
-// 13. Draw game
+// Draw everything
 function drawGame() {
-
-    if (!gameStarted || gameOver) return;
-
-    ctx.clearRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     moveSnake();
-
-    if (gameOver) return;
-
-    drawPrey();
     drawSnake();
 }
 
-// 14. Draw starting scene
-function drawScene() {
+// Keyboard controls
+document.addEventListener("keydown", function(event) {
+    if (event.key === "ArrowUp") {
+        dx = 0;
+        dy = -20;
+    }
+    else if (event.key === "ArrowDown") {
+        dx = 0;
+        dy = 20;
+    }
+    else if (event.key === "ArrowLeft") {
+        dx = -20;
+        dy = 0;
+    }
+    else if (event.key === "ArrowRight") {
+        dx = 20;
+        dy = 0;
+    }
+});
 
-    ctx.clearRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
+// Start the game
+let gameInterval = setInterval(drawGame, 150);
 
-    drawSnake();
-}
-
-// 15. Game over
 function endGame() {
-
-    if (gameOver) return;
-
     gameOver = true;
-    gameStarted = false;
-
-    stopLoops();
-
-    message.textContent =
-        "GAME OVER! Your survival score: " + score;
-
-    ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
-
-    ctx.fillRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-    );
+    clearInterval(gameInterval);
 
     ctx.fillStyle = "white";
-    ctx.font = "bold 35px Arial";
+    ctx.font = "35px Arial";
     ctx.textAlign = "center";
 
     ctx.fillText(
@@ -421,120 +251,15 @@ function endGame() {
     );
 }
 
-// 16. Capture photo
-if (captureButton) {
+// Snake grows every 2.5 seconds
+setInterval(function() {
+    growNext = true;
+}, 2500);
 
-    captureButton.addEventListener("click", function () {
+setInterval(function() {
 
-        if (
-            !video ||
-            !video.srcObject ||
-            video.readyState < 2 ||
-            video.videoWidth === 0
-        ) {
-
-            message.textContent =
-                "Camera isn't ready yet. Wait a moment.";
-
-            return;
-        }
-
-        const photoCanvas =
-            document.createElement("canvas");
-
-        photoCanvas.width = video.videoWidth;
-        photoCanvas.height = video.videoHeight;
-
-        const photoCtx =
-            photoCanvas.getContext("2d");
-
-        photoCtx.drawImage(
-            video,
-            0,
-            0,
-            photoCanvas.width,
-            photoCanvas.height
-        );
-
-        preyImage.onload = function () {
-
-            preyActive = true;
-
-            movePrey();
-
-            message.textContent =
-                "Photo captured! Avoid your own face!";
-
-            if (gameStarted) {
-                drawGame();
-            } else {
-                drawScene();
-            }
-        };
-
-        preyImage.onerror = function () {
-            message.textContent =
-                "Photo couldn't load. Please capture again.";
-        };
-
-        preyImage.src =
-            photoCanvas.toDataURL("image/png");
-    });
-}
-
-// 17. Keyboard controls
-document.addEventListener("keydown", function (event) {
-
-    const key = event.key;
-
-    const arrowKeys = [
-        "ArrowUp",
-        "ArrowDown",
-        "ArrowLeft",
-        "ArrowRight"
-    ];
-
-    // Stop webpage scrolling
-    if (arrowKeys.includes(key)) {
-        event.preventDefault();
+    if (preyActive && !gameOver) {
+        movePrey();
     }
 
-    if (!gameStarted || gameOver) return;
-
-    // Prevent reversing into yourself
-    if (key === "ArrowUp" && dy === 0) {
-        dx = 0;
-        dy = -grid;
-
-    } else if (key === "ArrowDown" && dy === 0) {
-        dx = 0;
-        dy = grid;
-
-    } else if (key === "ArrowLeft" && dx === 0) {
-        dx = -grid;
-        dy = 0;
-
-    } else if (key === "ArrowRight" && dx === 0) {
-        dx = grid;
-        dy = 0;
-    }
-});
-
-// 18. Start button
-if (startButton) {
-    startButton.addEventListener("click", startGame);
-}
-
-// 19. Restart button
-if (restartButton) {
-
-    restartButton.addEventListener("click", function () {
-
-        resetGame();
-        startGame();
-
-    });
-}
-
-// 20. Initial paused state
-resetGame();
+}, 3000);

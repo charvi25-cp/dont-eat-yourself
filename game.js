@@ -195,7 +195,7 @@ function startGame() {
         if (!gameOver) {
             movePrey();
         }
-    }, 4000);
+    }, 5000);
 }
 
 // Game over
